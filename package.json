@@ -1,0 +1,8 @@
+{
+  "name": "roadalyzer",
+  "private": true,
+  "description": "Iowa DOT straight-line diagram viewer (legacy HTML5 + local API stub)",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
