@@ -28,6 +28,89 @@ var surfMat = [];
 var numLanes = [];
 //End arrays for bottom panel items.
 
+/** Loaded from mocks/ElementInfo_I-29-N.json if API returns empty (e.g. old server). */
+var elementInfoFallback = null;
+
+function loadElementInfoFallbackSync() {
+    if (elementInfoFallback) {
+        return elementInfoFallback;
+    }
+    $.ajax({
+        url: 'mocks/ElementInfo_I-29-N.json',
+        dataType: 'json',
+        async: false,
+        success: function (data) {
+            elementInfoFallback = data;
+        },
+    });
+    return elementInfoFallback;
+}
+
+/**
+ * Turn ElementInfo DATA into contiguous mile segments (one bar per constant ELEM_VALUE run).
+ */
+function parseElementInfoSegments(data) {
+    if (!data || !data[0] || !data[0].DATA || !data[0].DATA.length) {
+        return [];
+    }
+    var rows = data[0].DATA;
+    var segments = [];
+    var prevVal = null;
+    var prevEnd = null;
+
+    for (var i = 0; i < rows.length; i++) {
+        var val = rows[i];
+        if (val.ELEM_VALUE != null && val.ELEM_VALUE === prevVal) {
+            prevEnd = val.ENDREFPT;
+            if (segments.length > 0) {
+                segments[segments.length - 1].ENDREFPT = prevEnd;
+            }
+            continue;
+        }
+        var sn = {};
+        for (var ea in val) {
+            if (val.hasOwnProperty(ea)) {
+                sn[ea] = val[ea];
+            }
+        }
+        if (segments.length > 0 && prevEnd != null) {
+            segments[segments.length - 1].ENDREFPT = prevEnd;
+        }
+        if (sn.ENDREFPT == null && prevEnd != null) {
+            sn.ENDREFPT = prevEnd;
+        }
+        segments.push(sn);
+        prevVal = sn.ELEM_VALUE;
+        prevEnd = val.ENDREFPT;
+    }
+
+    if (segments.length > 0 && prevEnd != null) {
+        segments[segments.length - 1].ENDREFPT = prevEnd;
+    }
+
+    return segments;
+}
+
+function elementInfoPayload(elementId, route, apiData) {
+    if (apiData && apiData[0] && apiData[0].DATA && apiData[0].DATA.length) {
+        return apiData;
+    }
+    if (route === 'I 29 N') {
+        var fallback = loadElementInfoFallbackSync();
+        if (fallback && fallback[String(elementId)] && fallback[String(elementId)].DATA) {
+            if (!window.__elementInfoFallbackWarned) {
+                window.__elementInfoFallbackWarned = true;
+                console.warn(
+                    'Roadalyzer: ElementInfo API returned no data; using mocks/ElementInfo_I-29-N.json. ' +
+                    'Restart "npm start" to serve ElementInfo from server.js.'
+                );
+            }
+            return [{ DATA: fallback[String(elementId)].DATA }];
+        }
+    }
+    return apiData || [{ DATA: [] }];
+}
+
 //Get items for top panel.
 
 function getItems(routeName, mileStart, mileEnd, countyLine, interChange, rrXing, bridge, stream, sign, culv) {
@@ -194,39 +277,15 @@ function getSigns(routeName, mileStart, mileEnd, sgn) {
 
 // Get items for bottom panel.
 function getRoadStats(routename) {
+    var route = routename || routeName;
     for (var s = 1; s < 11; s++) {
-        var getUrl = StatsUrl + s + "/" + encodeURIComponent(routeName);
+        var getUrl = StatsUrl + s + "/" + encodeURIComponent(route);
         var thisArray = [];
         
         $.ajaxSetup({ "async": false });
         $.getJSON(getUrl, function (data) {
-            var prevVal = null;
-            var prevEnd = null;
-            if (!data || !data[0] || !data[0].DATA) {
-                return;
-            }
-            $.each(data[0].DATA, function (key, val) {
-                var sn = new Object();
-                
-                if (val.ELEM_VALUE != prevVal) {
-                for (ea in val) {                    
-                    sn[ea] = val[ea];
-                    if (prevEnd != null) {
-                        thisArray[thisArray.length - 1].ENDREFPT = prevEnd;
-                    }
-                }
-                //if (sn.ENDREFPT != prevEnd) {
-                   // sn.ENDREFPT = prevEnd;
-                //}
-                
-                prevVal = sn.ELEM_VALUE;
-                thisArray.push(sn);
-                
-                }
-                prevEnd = val.ENDREFPT;
-               
-            });
-
+            data = elementInfoPayload(s, route, data);
+            thisArray = parseElementInfoSegments(data);
         });
         $.ajaxSetup({ "async": true });
        

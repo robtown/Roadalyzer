@@ -5,32 +5,29 @@ dojo.require("esri.layers.agstiled");
 dojo.require("esri.toolbars.draw");
 
 
-function getPoints(routeName,min,max,curMile) {
-    var getPointsUrl = ROADALYZER_API.latLong + encodeURIComponent(routeName) + "/" + min + "/" + max;
-    //$.ajaxSetup({ "async": false });
-    var tempPt;
-    
+var mapRouteKey = '';
+
+function getPoints(routeName, min, max, curMile) {
+    var getPointsUrl = ROADALYZER_API.latLong + encodeURIComponent(routeName) + '/' + min + '/' + max;
+    routePoints = [];
+    var mile = parseFloat(curMile);
+
     $.getJSON(getPointsUrl, function (data) {
-        
+        if (!data || !data.length) {
+            return;
+        }
         $.each(data, function (key, val) {
-            var point = new Object();
-            for (ea in val) {
-                point[ea] = val[ea];
-            }
-            if (point.M == curMile || routePoints.length == 0) {
-                tempPt = point;
-            } else {
-                var arrayInd = routePoints.length - 1;
-                if (parseFloat(curMile) > routePoints[arrayInd].M && parseFloat(curMile)< point.M) {
-                    tempPt = point;
+            var point = {};
+            for (var ea in val) {
+                if (val.hasOwnProperty(ea)) {
+                    point[ea] = val[ea];
                 }
             }
             routePoints.push(point);
         });
         drawRoute(routePoints);
-        drawLocationPoint(tempPt.X, tempPt.Y);
+        moveLocator(isNaN(mile) ? routePoints[0].M : mile);
     });
-    
 }
 
 //function drawLocationPoint(X, Y) {  //determine point location 
@@ -72,17 +69,16 @@ function drawLocationPoint(X, Y) {  //determine point location
 
     var sym = new esri.symbol.PictureMarkerSymbol('images/SandC.png', 25, 25);
 
-    this.locatorGraphic = new esri.Graphic(convertGeom, sym);
-    this.locatorGraphic.id = "locatorGraphic";
-
+    var locatorGraphic = new esri.Graphic(convertGeom, sym);
+    locatorGraphic.id = 'locatorGraphic';
 
     dojo.forEach(map.graphics.graphics, function (g) {
-        if (g && g.id === "locatorGraphic") {
-            //remove graphic with specific id
+        if (g && g.id === 'locatorGraphic') {
             map.graphics.remove(g);
         }
-    }, this);
-     this.map.graphics.add(this.locatorGraphic);
+    });
+
+    map.graphics.add(locatorGraphic);
     //var newwidth = map.extent.width * .1;
     //var newheight = map.extent.height * .1;
 
@@ -183,6 +179,10 @@ function zoomToLocation(X, Y) {
 
 
 function drawRoute(jsonPoints) {
+    if (!map || !jsonPoints || !jsonPoints.length) {
+        return;
+    }
+    map.graphics.clear();
     var arr = [];
     var polyline = new esri.geometry.Polyline(new esri.SpatialReference({ wkid: 4326 }));
     var polylineSymbol = new esri.symbol.SimpleLineSymbol(esri.symbol.SimpleLineSymbol.STYLE_SOLID, new dojo.Color([0, 0, 205]), 4);

@@ -1,0 +1,60 @@
+{
+  "_comment": "Dev sample for I 29 N. Breakpoints aligned at mi 0 / 50 / 100 / 151.8 so rows line up on canvas2.",
+  "1": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 552000 },
+      { "REFPT": 50, "ENDREFPT": 100, "ELEM_VALUE": 554000 },
+      { "REFPT": 100, "ENDREFPT": 151.8, "ELEM_VALUE": 556000 }
+    ]
+  },
+  "2": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 1972 },
+      { "REFPT": 50, "ENDREFPT": 100, "ELEM_VALUE": 1998 },
+      { "REFPT": 100, "ENDREFPT": 151.8, "ELEM_VALUE": 2012 }
+    ]
+  },
+  "3": {
+    "DATA": []
+  },
+  "4": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 0 },
+      { "REFPT": 50, "ENDREFPT": 100, "ELEM_VALUE": 2 },
+      { "REFPT": 100, "ENDREFPT": 151.8, "ELEM_VALUE": 4 }
+    ]
+  },
+  "5": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 24 },
+      { "REFPT": 50, "ENDREFPT": 100, "ELEM_VALUE": 48 },
+      { "REFPT": 100, "ENDREFPT": 151.8, "ELEM_VALUE": 72 }
+    ]
+  },
+  "6": {
+    "DATA": []
+  },
+  "7": {
+    "DATA": []
+  },
+  "8": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 42 },
+      { "REFPT": 50, "ENDREFPT": 100, "ELEM_VALUE": 68 },
+      { "REFPT": 100, "ENDREFPT": 151.8, "ELEM_VALUE": 88 }
+    ]
+  },
+  "9": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 1 },
+      { "REFPT": 50, "ENDREFPT": 100, "ELEM_VALUE": 22 },
+      { "REFPT": 100, "ENDREFPT": 151.8, "ELEM_VALUE": 52 }
+    ]
+  },
+  "10": {
+    "DATA": [
+      { "REFPT": 0, "ENDREFPT": 50, "ELEM_VALUE": 2 },
+      { "REFPT": 50, "ENDREFPT": 151.8, "ELEM_VALUE": 4 }
+    ]
+  }
+}

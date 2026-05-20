@@ -87,6 +87,50 @@ function stubLatLong(routeName, minMile, maxMile) {
   return points;
 }
 
+let elementInfoMocks = null;
+
+function loadElementInfoMocks() {
+  if (!elementInfoMocks) {
+    elementInfoMocks = readJsonFile(path.join(MOCKS, 'ElementInfo_I-29-N.json'));
+  }
+  return elementInfoMocks;
+}
+
+/** Dev-only linear attributes for canvas2 (not survey data). */
+function stubElementInfo(elementId, routeName, maxMile) {
+  const id = String(elementId);
+  if (routeName === 'I 29 N') {
+    const mocks = loadElementInfoMocks();
+    if (mocks[id] && Array.isArray(mocks[id].DATA)) {
+      return [{ DATA: mocks[id].DATA }];
+    }
+    return [{ DATA: [] }];
+  }
+
+  const max = Number(maxMile) || 100;
+  const third = max / 3;
+  const samples = {
+    1: [552000, 554000, 556000],
+    2: [1980, 1995, 2010],
+    4: [0, 2, 4],
+    5: [24, 48, 72],
+    8: [45, 65, 85],
+    9: [1, 22, 52],
+    10: [2, 4, 4],
+  };
+  const values = samples[id];
+  if (!values) {
+    return [{ DATA: [] }];
+  }
+  const breaks = [0, max / 3, (2 * max) / 3, max];
+  const data = values.map((val, i) => ({
+    REFPT: breaks[i],
+    ENDREFPT: breaks[i + 1],
+    ELEM_VALUE: val,
+  }));
+  return [{ DATA: data }];
+}
+
 function handleApi(pathname) {
   if (pathname === '/IowaMavricService_2.1/Service/Routes') {
     return readJsonFile(path.join(MOCKS, 'Routes.json'));
@@ -126,7 +170,10 @@ function handleApi(pathname) {
     /^\/IowaMavricService_2\.1\/Service\/ElementInfo\/(\d+)\/(.+)$/
   );
   if (match) {
-    return [{ DATA: [] }];
+    const routeName = normalizeRoute(match[2]);
+    const minMax = stubMinMax(routeName);
+    const maxMile = minMax[0] && minMax[0].MAX != null ? minMax[0].MAX : 100;
+    return stubElementInfo(match[1], routeName, maxMile);
   }
 
   return null;
@@ -196,5 +243,5 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => {
   console.log(`Roadalyzer dev server: http://localhost:${PORT}`);
   console.log('  Confirmed mocks: Routes, XingFeatures/CULV/I 29 N');
-  console.log('  Dev stubs: MinMaxValues, LatLong (I 29 N), empty ElementInfo');
+  console.log('  Dev stubs: MinMaxValues, LatLong, ElementInfo (I 29 N → mocks/ElementInfo_I-29-N.json)');
 });

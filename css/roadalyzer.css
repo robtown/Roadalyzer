@@ -53,35 +53,37 @@ html body {
 }
 #canvas1Div {
     position:relative;
-	height: 267px;
+	height: 245px;
 	width: 100%;
 	overflow:scroll;
 	border: 0px solid;
     background-image: url(../images/canvas1BG3.jpg);
     background-color:#cabea4;
+    background-repeat: repeat-x;
+    background-position: left top;
+    background-size: auto 100%;
     padding-bottom:0px;
     margin-bottom:0px;
-    
-        
 }
 #canvas2Div {
     position:relative;
 	height: 300px;
 	width: 100%;
 	overflow: auto;
+	border: blue 1px solid;
 }
 #canvas1 {
 	background-image: url(../images/canvas1BG3b.png);
-    background-color:#000;
+    background-color:#cabea4;
 	background-repeat: repeat-x;
-	background-position: left;
-	background-position-y: bottom;
+	background-position: left top;
+    background-size: auto 100%;
 	padding: 0px;
 	margin: 0px;
 	position:relative;
     height:245px;
+    min-height:245px;
 	display: none;
-   
 }
 .slide-out-div {
           padding: 4px;
@@ -128,7 +130,7 @@ html body {
 .container .header {
 	/*background-color: #CCC;*/
     position:absolute;
-    background-image:url(../images/openToolsBG.png);
+    background-image:url(../images/topBarBG.png);
     background-position-x:left;
     background-position-y:top;
     background-repeat:repeat-x;
@@ -204,7 +206,6 @@ html body {
         color:#fff;
     }
 
-|
 .slide-out-div #menu {
 	display: block;
 	margin-top: auto;

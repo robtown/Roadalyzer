@@ -163,18 +163,19 @@ $(document).ready(function () {
         $('#canvas2').toggle();
     });
     $('#mapView').click(function () {
-        //$('#grayCover').show();
-        $('.handle').click(); 
+        $('.handle').click();
         $('#startModal').hide();
         $('#mapModal').show();
-        if (mapInit == false) {
+        if (mapInit === false) {
             init();
+        }
+        var key = routeName + '|' + mileStart + '|' + mileEnd;
+        if (key !== mapRouteKey) {
+            mapRouteKey = key;
             getPoints(routeName, mileStart, mileEnd, currentMile);
-        } else {
+        } else if (routePoints.length > 0) {
             moveLocator(currentMile);
         }
-
-        
     });
     
    
@@ -287,19 +288,39 @@ function featClickAll() {
 function featClickOthers() {
     $('.INPfeatAll').removeAttr("checked");
 }
+function clearMinMaxForm() {
+    minMiles = null;
+    maxMiles = null;
+    $('#minMiles').text('');
+    $('#maxMiles').text('');
+    $('#mileStart').val('');
+    $('#mileEnd').val('');
+}
+
+function applyMinMaxToForm(min, max) {
+    minMiles = min;
+    maxMiles = max;
+    $('#minMiles').text(' Min: ' + min);
+    $('#maxMiles').text(' Max: ' + max);
+    $('#mileStart').val(min);
+    $('#mileEnd').val(max);
+}
+
 function getMinMax() {
     var route = $('#routesSelect').val();
     if (!route || route === 'Select a Route') {
+        clearMinMaxForm();
         return;
     }
     var minMaxurl = ROADALYZER_API.minMaxValues + encodeURIComponent(route);
     $.ajaxSetup({ async: false });
     $.getJSON(minMaxurl, function (data) {
+        if (!data || !data.length) {
+            clearMinMaxForm();
+            return;
+        }
         $.each(data, function (key, val) {
-            minMiles = val.MIN;
-            maxMiles = val.MAX;
-            $('#minMiles').text(' Min: ' + val.MIN);
-            $('#maxMiles').text(' Max: ' + val.MAX);
+            applyMinMaxToForm(val.MIN, val.MAX);
         });
     });
     $.ajaxSetup({ async: true });
