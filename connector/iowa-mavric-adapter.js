@@ -5,11 +5,18 @@
 
 const config = require('./config');
 const { queryLayer, queryAllPages } = require('./rams-client');
+const { fetchXingFeatures } = require('./xing-features');
 const {
   toRamsRouteName,
   toLegacyRouteName,
   routeIdPrefix,
+  pickPrimaryRouteId,
 } = require('./route-names');
+
+function routeIdWhere(routeId) {
+  const id = escapeSql(routeId);
+  return `ROUTE_ID = '${id}'`;
+}
 
 function layerUrl(layerId) {
   return `${config.rams.lrsFeatureServerUrl}/${layerId}`;
@@ -19,12 +26,11 @@ function escapeSql(value) {
   return String(value).replace(/'/g, "''");
 }
 
-function measureOverlapWhere(routeIdPrefixValue, mileStart, mileEnd) {
-  const p = escapeSql(routeIdPrefixValue);
+function measureOverlapWhere(routeId, mileStart, mileEnd) {
   const start = Number(mileStart);
   const end = Number(mileEnd);
   return (
-    `ROUTE_ID LIKE '${p}%'` +
+    `${routeIdWhere(routeId)}` +
     ` AND FROM_MEASURE < ${end}` +
     ` AND TO_MEASURE > ${start}`
   );
@@ -38,7 +44,7 @@ class IowaMavricAdapter {
 
   /**
    * Resolve legacy route name to RAMS segments (layer 76).
-   * @returns {Promise<{legacyName, ramsName, idPrefix, segments}>}
+   * @returns {Promise<{legacyName, ramsName, routeId, idPrefix, segments}>}
    */
   async resolveRoute(legacyRouteName) {
     const legacyName = String(legacyRouteName || '').trim();
@@ -68,12 +74,15 @@ class IowaMavricAdapter {
       );
     }
 
-    const idPrefix = routeIdPrefix(segments[0].attributes.ROUTE_ID);
+    const allSegments = segments.map((f) => f.attributes);
+    const routeId = pickPrimaryRouteId(allSegments);
+    const primarySegments = allSegments.filter((s) => s.ROUTE_ID === routeId);
     const resolved = {
       legacyName,
       ramsName,
-      idPrefix,
-      segments: segments.map((f) => f.attributes),
+      routeId,
+      idPrefix: routeIdPrefix(routeId),
+      segments: primarySegments.length ? primarySegments : allSegments,
     };
     this._routeCache.set(legacyName, resolved);
     return resolved;
@@ -84,8 +93,8 @@ class IowaMavricAdapter {
     // Layer 76 does not support returnDistinctValues; filter I/U/S state routes and dedupe.
     const where =
       "(ROUTE_NAME LIKE 'STATE OF IOWA, I %' OR " +
-      "ROUTE_NAME LIKE 'STATE OF IOWA, U %' OR " +
-      "ROUTE_NAME LIKE 'STATE OF IOWA, S %')";
+      "ROUTE_NAME LIKE 'STATE OF IOWA, US %' OR " +
+      "ROUTE_NAME LIKE 'STATE OF IOWA, IA %')";
     const features = await queryAllPages(
       layerUrl(this.config.rams.routesLayerId),
       {
@@ -124,11 +133,10 @@ class IowaMavricAdapter {
   /** @returns {Promise<Array<{X, Y, M}>>} */
   async getLatLong(routeName, mileStart, mileEnd) {
     const route = await this.resolveRoute(routeName);
-    const p = escapeSql(route.idPrefix);
     const start = Number(mileStart);
     const end = Number(mileEnd);
     const where =
-      `ROUTE_ID LIKE '${p}%'` +
+      `${routeIdWhere(route.routeId)}` +
       ` AND MEASURE >= ${start}` +
       ` AND MEASURE <= ${end}`;
     const points = await queryAllPages(
@@ -156,16 +164,20 @@ class IowaMavricAdapter {
    * LRS linear events → legacy ElementInfo DATA rows.
    * @returns {Promise<Array<{DATA: Array<{REFPT, ENDREFPT, ELEM_VALUE}>}>>}
    */
-  async getElementInfo(elementId, routeName) {
+  async getElementInfo(elementId, routeName, mileStart, mileEnd) {
     const layerDef = this.config.elementInfoLayers[elementId];
     if (!layerDef) {
       return [{ DATA: [] }];
     }
 
     const route = await this.resolveRoute(routeName);
-    const min = Math.min(...route.segments.map((s) => s.FROM_MEASURE));
-    const max = Math.max(...route.segments.map((s) => s.TO_MEASURE));
-    const where = measureOverlapWhere(route.idPrefix, min, max);
+    const routeMin = Math.min(...route.segments.map((s) => s.FROM_MEASURE));
+    const routeMax = Math.max(...route.segments.map((s) => s.TO_MEASURE));
+    const start =
+      mileStart != null && !Number.isNaN(Number(mileStart)) ? Number(mileStart) : routeMin;
+    const end =
+      mileEnd != null && !Number.isNaN(Number(mileEnd)) ? Number(mileEnd) : routeMax;
+    const where = measureOverlapWhere(route.routeId, start, end);
     const valueField = layerDef.valueField;
 
     const features = await queryAllPages(
@@ -196,11 +208,8 @@ class IowaMavricAdapter {
    * @returns {Promise<Array<object>>}
    */
   async getXingFeatures(type, routeName, mileStart, mileEnd) {
-    if (!this.config.xingFeatureLayers[type]) {
-      return [];
-    }
-    // Future: map CULV, INT, etc. to RAMS asset FeatureServer layers.
-    return [];
+    const route = await this.resolveRoute(routeName);
+    return fetchXingFeatures(this.config, type, route, mileStart, mileEnd);
   }
 }
 

@@ -51,6 +51,7 @@ $(document).ready(function () {
     });
     
     getRoutes();
+    showApiModeBanner();
     $('#startForm').submit(function () {
          routeName= $('#routesSelect').val();
          scaleFactor = $('#scaleSelect').val();
@@ -125,6 +126,9 @@ $(document).ready(function () {
             return false;
         }
 
+        currentMile = mileStart;
+        $('#bar1').text(parseFloat(currentMile).toFixed(3));
+
         $('#grayCover').hide();
         $('#canvas1').show();
         $('#canvas2').show();
@@ -174,8 +178,14 @@ $(document).ready(function () {
             mapRouteKey = key;
             getPoints(routeName, mileStart, mileEnd, currentMile);
         } else if (routePoints.length > 0) {
-            moveLocator(currentMile);
+            refreshMapView(currentMile);
         }
+        setTimeout(function () {
+            if (map) {
+                map.resize();
+                map.reposition();
+            }
+        }, 0);
     });
     
    
@@ -217,6 +227,23 @@ function loadRoutesFromData(data) {
         if (val && val.ROUTE_NAME) {
             routes.push(val.ROUTE_NAME);
         }
+    });
+}
+
+function showApiModeBanner() {
+    $.getJSON('/api/status', function (status) {
+        if (!status || !status.mode) {
+            return;
+        }
+        var label = status.mode === 'live'
+            ? 'Live Iowa RAMS API'
+            : 'Local mock API';
+        var el = $('#apiModeBanner');
+        if (!el.length) {
+            el = $('<div id="apiModeBanner" class="api-mode-banner"></div>');
+            $('body').prepend(el);
+        }
+        el.text(label).attr('title', status.source || '');
     });
 }
 
@@ -300,8 +327,10 @@ function clearMinMaxForm() {
 function applyMinMaxToForm(min, max) {
     minMiles = min;
     maxMiles = max;
-    $('#minMiles').text(' Min: ' + min);
-    $('#maxMiles').text(' Max: ' + max);
+    var minLabel = Number(min);
+    var maxLabel = Number(max);
+    $('#minMiles').text(' Min: ' + (isNaN(minLabel) ? min : minLabel.toFixed(3)));
+    $('#maxMiles').text(' Max: ' + (isNaN(maxLabel) ? max : maxLabel.toFixed(3)));
     $('#mileStart').val(min);
     $('#mileEnd').val(max);
 }
@@ -326,19 +355,38 @@ function getMinMax() {
     $.ajaxSetup({ async: true });
 }
 function changeScale() {
+    var anchorMile = currentMile;
+    if (isNaN(anchorMile)) {
+        anchorMile = mileStart;
+    }
+    anchorMile = Math.max(mileStart, Math.min(mileEnd, anchorMile));
+    currentMile = anchorMile;
+
+    preserveScrubberOnRedraw = true;
     redraw = -1;
     $('#panelLinks').children().remove();
-    scaleFactor = $('#changeScale').val();
-    stages = drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, interChange, rrXing, bridge, stream, signs, culv, redraw, stages,currPanel);
-
+    scaleFactor = clampScaleFactor($('#changeScale').val(), mileStart, mileEnd);
+    syncScaleSelects(scaleFactor);
+    stages = drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, interChange, rrXing, bridge, stream, signs, culv, redraw, stages, currPanel);
+    preserveScrubberOnRedraw = false;
+    repositionScrubberToMile(anchorMile);
 }
 function changePanel(panNum) {
-    redraw = -1;
-    //scaleFactor = $('#changeScale').val();
-    $('#panelLinks').children().remove();
-    //currPanel = panNum;
-    stages = drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, interChange, rrXing, bridge, stream, signs, culv, redraw, stages,panNum);
+    var anchorMile = currentMile;
+    if (isNaN(anchorMile)) {
+        anchorMile = mileStart;
+    }
+    anchorMile = Math.max(mileStart, Math.min(mileEnd, anchorMile));
+    currentMile = anchorMile;
 
+    preserveScrubberOnRedraw = true;
+    redraw = -1;
+    currPanel = panNum;
+    tempPanel = panNum;
+    $('#panelLinks').children().remove();
+    stages = drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, interChange, rrXing, bridge, stream, signs, culv, redraw, stages, panNum);
+    preserveScrubberOnRedraw = false;
+    repositionScrubberToMile(anchorMile);
 }
 
 

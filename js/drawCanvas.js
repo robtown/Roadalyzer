@@ -1,10 +1,27 @@
 
 var db1;
 var db2;
+var db1Layer;
+var db2Layer;
+var db1Line;
+var db2Line;
 var pos1,pos2;
 var perPixel,scaleUnits,tempPanel;
 /** Must match #canvas1 / #canvas1Div height in css/roadalyzer.css */
 var TOP_CANVAS_HEIGHT = 245;
+/** Tick hit area at top of bottom canvas (see addTick InchHit2 y/height). */
+var BOTTOM_CANVAS_TICK_HEIGHT = 20;
+
+/** Kinetic v4 appends a .kineticjs-content div; clear before creating a new Stage. */
+function clearKineticContainer(containerId) {
+    var el = document.getElementById(containerId);
+    if (!el) {
+        return;
+    }
+    while (el.firstChild) {
+        el.removeChild(el.firstChild);
+    }
+}
 
 /** Kinetic v4 ignores dragConstraint; lock scrubber layers to y=0 and clamp x. */
 function horizontalScrubberDragBound(maxX) {
@@ -19,11 +36,65 @@ function horizontalScrubberDragBound(maxX) {
     };
 }
 
-function resetScrubberLayer(layer) {
-    layer.setPosition(layer.getX(), 0);
-    var kids = layer.getChildren();
-    for (var i = 0; i < kids.length; i++) {
-        kids[i].setPosition(kids[i].getX(), 0);
+/** Kinetic v4 starts drag on the clicked shape — the yellow rect must be draggable. */
+var SCRUBBER_BAR_WIDTH = 24;
+var SCRUBBER_LINE_CENTER = Math.floor(SCRUBBER_BAR_WIDTH / 2);
+
+function createScrubberBar(height, dragMaxX, initX) {
+    var startX = initX != null ? initX : 0;
+    var layer = new Kinetic.Layer({ x: 0, y: 0 });
+
+    var bar = new Kinetic.Rect({
+        x: startX,
+        y: 0,
+        width: SCRUBBER_BAR_WIDTH,
+        height: height,
+        fill: '#FFD700',
+        opacity: 0.7,
+        stroke: '#B8860B',
+        strokeWidth: 1,
+        draggable: true,
+        dragBoundFunc: horizontalScrubberDragBound(dragMaxX),
+    });
+
+    var blackLine = new Kinetic.Line({
+        points: [startX + SCRUBBER_LINE_CENTER, 0, startX + SCRUBBER_LINE_CENTER, height],
+        stroke: '#000',
+        strokeWidth: 1,
+        listening: false,
+    });
+
+    bar.on('dragmove', function () {
+        syncScrubberBars(this, this.getX());
+    });
+
+    bar.on('dragend', function () {
+        this.setY(0);
+        syncScrubberBars(this, this.getX());
+    });
+
+    layer.add(bar);
+    layer.add(blackLine);
+
+    return { layer: layer, bar: bar, line: blackLine };
+}
+
+function syncScrubberBars(sourceBar, x) {
+    if (!db1 || !db2) {
+        return;
+    }
+    setScrubberX(db1, x);
+    setScrubberX(db2, x);
+    updateScrubberLinePositions(x);
+    setGuideMileFromDiagram(x, perPixel, scaleUnits, tempPanel);
+    if (routePoints.length > 0) {
+        moveLocator(currentMile);
+    }
+    if (db1Layer) {
+        db1Layer.draw();
+    }
+    if (db2Layer) {
+        db2Layer.draw();
     }
 }
 
@@ -79,8 +150,8 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
             $('.routeShield').css("width", "30px");
         }
     }
-    $("#begMile").text(mileStart);
-    $("#eMile").text(mileEnd);
+    $("#begMile").text(parseFloat(mileStart).toFixed(3));
+    $("#eMile").text(parseFloat(mileEnd).toFixed(3));
     $("#routeNo").text(routeN[1]);
     var stage, stage2;
     var totpanels = 0;
@@ -97,6 +168,8 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
         getItems(routeName, mileStart, mileEnd, countyLine, interChange, rrXing, bridge, stream, sign, culv);
     }
     $('#scaleDiv').css("display", "block");
+    scaleFactor = clampScaleFactor(scaleFactor, mileStart, mileEnd);
+    syncScaleSelects(scaleFactor);
     var scale = figureScaleFeet(scaleFactor);
     scaleUnits = figureScaleUnits(scaleFactor);
     perPixel = scale / 72;
@@ -162,8 +235,9 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
 
 
     var stage1Height = TOP_CANVAS_HEIGHT;
-    var stage2Height = 800;
+    var stage2HeightPx = 200;
     if (stage == null) {
+        clearKineticContainer('canvas1');
         stage = new Kinetic.Stage({
             container: "canvas1",
             fill: kineticPatternFill(can1BG, '#3d3d3d'),
@@ -182,16 +256,14 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
         stage.draw();
     }
     if (stage2 == null) {
-        var stage2 = new Kinetic.Stage({
+        clearKineticContainer('canvas2');
+        stage2 = new Kinetic.Stage({
             container: "canvas2",
             width: windowWidth,
-            height: stage2Height
+            height: stage2HeightPx
         });
     } else {
         stage2.removeChildren();
-        stage2.setSize(windowWidth, stage2Height);
-        stage2.draw();
-
     }
     
     // Moving in a different direction. three new layers to use for the Map and specifications bars.
@@ -301,76 +373,23 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
     } else {
         dragWidth = stage.getWidth() - 22;
     }
-    var scrubberDragBound = horizontalScrubberDragBound(dragWidth);
+    scrubberMaxX = Math.max(0, dragWidth - 24);
+    var scrubInitX = 0;
+    if (redraw === -1) {
+        scrubInitX = milesToScrubberX(currentMile, perPixel, scaleUnits, currPanel, scrubberMaxX);
+    } else {
+        scrubInitX = dragBarInitX;
+    }
+    stage2HeightPx = Math.max(bottWindowHeight, BOTTOM_CANVAS_TICK_HEIGHT + 40);
+    var scrub1 = createScrubberBar(stage1Height, scrubberMaxX, scrubInitX);
+    var scrub2 = createScrubberBar(stage2HeightPx, scrubberMaxX, scrubInitX);
 
-    var dragBarLayer = new Kinetic.Layer({
-        draggable: true,
-        dragBoundFunc: scrubberDragBound,
-        x: dragBarInitX,
-        y: 0
-    });
-
-    var dragBarLayer2 = new Kinetic.Layer({
-        draggable: true,
-        dragBoundFunc: scrubberDragBound,
-        x: dragBarInitX,
-        y: 0
-    });
-
-    db1 = dragBarLayer;
-    db2 = dragBarLayer2;
-
-    var blackLine = new Kinetic.Line({
-        points: [8, 0, 8, stage1Height],
-        stroke: "black",
-        strokeWidth: .25
-    });
-    var blackLine2 = new Kinetic.Line({
-        points: [8, 0, 8, bottWindowHeight+20],
-        stroke: "black",
-        strokeWidth: .25
-    });
-
-    var dragBox = new Kinetic.Rect({
-        x: 0,
-        y: 0,
-        width: 15,
-        height: stage1Height,
-        fill: "yellow",
-        alpha: .5,
-        strokeWidth: 0,
-        draggable: false
-    });
-
-    dragBarLayer.on("dragmove", function () {
-        moveBox2(dragBarLayer2, this.getX(), perPixel, scaleUnits, currPanel);
-    });
-    dragBarLayer.on("dragend", function () {
-        resetScrubberLayer(dragBarLayer);
-        dragBarLayer.draw();
-    });
-    dragBarLayer.add(dragBox);
-    dragBarLayer.add(blackLine);
-
-    var dragBox2 = new Kinetic.Rect({
-        x: 0,
-        y: 0,
-        width: 15,
-        height: bottWindowHeight + 20,
-        fill: "yellow",
-        alpha: .5,
-        strokeWidth: 0,
-        draggable: false
-    });
-    dragBarLayer2.on("dragmove", function () {
-        moveBox1(dragBarLayer, this.getX(), perPixel, scaleUnits, currPanel);
-    });
-    dragBarLayer2.on("dragend", function () {
-        resetScrubberLayer(dragBarLayer2);
-        dragBarLayer2.draw();
-    });
-    dragBarLayer2.add(dragBox2);
-    dragBarLayer2.add(blackLine2);
+    db1Layer = scrub1.layer;
+    db2Layer = scrub2.layer;
+    db1 = scrub1.bar;
+    db2 = scrub2.bar;
+    db1Line = scrub1.line;
+    db2Line = scrub2.line;
 
     // GUI elements.
     ticksLayer.clear();
@@ -379,13 +398,7 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
     
     streetLayer.add(street);
     stage.add(streetLayer);
-    
-    
-   
-   var stage2HeightPx = Math.max(bottWindowHeight + 20, 280);
-   stage2.setSize(windowWidth, stage2HeightPx);
-   $('#canvas2').css('height', stage2HeightPx + 'px');
-   $('#canvas2Div').css('min-height', Math.min(stage2HeightPx + 24, 360) + 'px');
+
     //Adding elements from the DB:
     
     if (interchanges.length > 0) {
@@ -406,11 +419,17 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
         stage.add(signsLayer);
         signsLayer.draw();
     }
-    stage.add(dragBarLayer);
-    stage2.add(dragBarLayer2);
     stage.add(messageLayer);
     stage2.add(messageLayer2);
     addTickMarks(stage, stage2, ticksLayer, ticksLayer2, messageLayer, scale, scaleUnits, windowWidth, currPanel);
+    stage.add(db1Layer);
+    stage2.add(db2Layer);
+    db1Layer.moveToTop();
+    db2Layer.moveToTop();
+
+    stage2.setSize(windowWidth, stage2HeightPx);
+    $('#canvas2').css('height', stage2HeightPx + 'px');
+    $('#canvas2Div').css({ height: stage2HeightPx + 'px', minHeight: stage2HeightPx + 'px' });
 
     stage.draw();
     stage2.draw();
@@ -436,9 +455,13 @@ function drawCanvas(routeName, mileStart, mileEnd, scaleFactor, countyLine, inte
        // var oldHUDpos = HUDtest.attrs.x;
         pos1 = $("#container").offset();
         //var position1b = $("#canvas1").offset();
-        setGuideMileFromDiagram(dragBarLayer.attrs.x, perPixel, scaleUnits, currPanel);
-        if (routePoints.length > 0) {
-            moveLocator(currentMile);
+        if (preserveScrubberOnRedraw) {
+            repositionScrubberToMile(currentMile);
+        } else {
+            setGuideMileFromDiagram(db1.getX(), perPixel, scaleUnits, currPanel);
+            if (routePoints.length > 0) {
+                moveLocator(currentMile);
+            }
         }
        // $("#testText2").text("Container DIV: " + position1.left);
             

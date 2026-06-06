@@ -64,15 +64,19 @@ function writeMessage(messageLayer, message, x , y) {
         context.fillText(message + " x= " + x + " y= " + y, x, y);
       }
 	  
-	  function writeScale(messageLayer,message, x , y,units){
+	  function writeScale(messageLayer, message, x, y, units) {
 	      var context = messageLayer.getContext();
 	      messageLayer.clear();
 	      context.font = "10pt Calibri";
 	      context.fillStyle = "black";
-	      if (units == "mi") {
-	          message = parseInt(message) / 5280;
-	      } else {
-              
+	      var mileOrigin = (typeof mileStart !== 'undefined' && mileStart != null) ? parseFloat(mileStart) : 0;
+	      var offset = parseFloat(message);
+	      if (isNaN(offset)) {
+	          offset = 0;
 	      }
-	      context.fillText(message + " " + units, x, y);
-								   }
+	      if (units === 'mi') {
+	          context.fillText((mileOrigin + offset / 5280).toFixed(3) + ' mi', x, y);
+	      } else {
+	          context.fillText((mileOrigin * 5280 + offset).toFixed(0) + ' ft', x, y);
+	      }
+	  }

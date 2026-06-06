@@ -4,6 +4,7 @@
   "description": "Iowa DOT straight-line diagram viewer (legacy HTML5 + local API stub)",
   "scripts": {
     "start": "node server.js",
+    "start:mock": "ROADALYZER_USE_MOCKS=1 node server.js",
     "test:connector": "node scripts/test-connector.js",
     "test:connector:routes": "node scripts/test-connector.js --routes-only"
   }

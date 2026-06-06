@@ -31,13 +31,7 @@ function addStreet(totPans,curPan,streetWidth) {
     //Add Signs.
 function addSigns(stage, signsLayer, scale, totalPixels, windowWidth, messageLayer, signs,currPan) {
     for (var e = 0; e < signs.length; e++) {
-        var absXLocation = Math.round(((5280 * signs[e].REFPT) / scale) * 72)+8;
-        var xLocation;
-        if (currPan > 1) {
-            xLocation = absXLocation - ((currPan - 1) * 8064);
-        } else {
-            xLocation = absXLocation;
-        }
+        var xLocation = Math.round(mileAlongRouteToPixel(signs[e].REFPT, scale, currPan));
             
             var id = signs[e].ID;
             //var xVar = Math.round(((5280 * signs[e].REFPT) / scale) * 72);
@@ -60,13 +54,7 @@ function addInterchanges(stage, interchangeLayer, scale, totalPixels, windowWidt
     {
         var featureName = interChgArray[g].FEATURE_NAME;
         var id = interChgArray[g].ID;
-        var absXLocation = Math.round(((5280 * interChgArray[g].REFPT) / scale) * 72)+8;
-        var xVar;
-        if (currPan>1) {
-            xVar = absXLocation - ((currPan-1) * 8064);
-        } else {
-            xVar = absXLocation;
-        }
+        var xVar = Math.round(mileAlongRouteToPixel(interChgArray[g].REFPT, scale, currPan));
         var yVar = 86;
         if (xVar > 0 && xVar < 8064) {(function () {
             addInterchange(stage, interchangeLayer, messageLayer, xVar, yVar, featureName);
@@ -79,13 +67,7 @@ function addInterchanges(stage, interchangeLayer, scale, totalPixels, windowWidt
 function addCulverts(stage,culvertLayer,scale,totalPixels,windowWidth, messageLayer,culverts,currPan) {
 	   var culvertIdArray = culverts;
 	   for (var i = 0; i < culvertIdArray.length; i++) {
-	       var absXLocation = Math.round(((5280 * culvertIdArray[i].MILEPOST) / scale) * 72)+8;
-	       var xLocation;
-	        if (currPan > 1) {
-	           xLocation = absXLocation - ((currPan-1) * 8064);
-	       } else {
-	           xLocation = absXLocation;
-	       }
+	       var xLocation = Math.round(mileAlongRouteToPixel(culvertIdArray[i].MILEPOST, scale, currPan));
 	       if (xLocation > 0 && xLocation < 8064) {
 	           (function () {
 	               var idKey = culvertIdArray[i].ID;
@@ -800,91 +782,56 @@ function addCulverts(stage,culvertLayer,scale,totalPixels,windowWidth, messageLa
 
 // Add the actual bars here...
 	  function addDataBars(stage2, dataBarLayer, scale, scaleUnits, windowWidth, messageLayer,currpan) {
-	      var windowHt = 75;
-	      var bar1Init = null;
-	      var bar1x = 8;
+	      var rowY = 75;
+	      var BAR_HEIGHT = 25;
+	      var ROW_STEP = 40;
 	      var geom;
+	      var rowAdded;
 
-          // Cost Center valuations:
-	      for (var cst = 0; cst < costCenter.length; cst++) {
-	          geom = segmentBarGeometry(costCenter[cst].REFPT, costCenter[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Cost per Mile: " + costCenter[cst].ELEM_VALUE;
-	          var barValue2 = "Start Point: " + Math.round(costCenter[cst].REFPT*100)/100;
-	          var barValue3 = "End Point: " + Math.round(costCenter[cst].ENDREFPT * 100) / 100;
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, costBarColor(costCenter[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
+	      function addCategory(items, labelFn, colorFn) {
+	          rowAdded = false;
+	          for (var cst = 0; cst < items.length; cst++) {
+	              geom = segmentBarGeometry(items[cst].REFPT, items[cst].ENDREFPT, scale, windowWidth, currpan);
+	              if (geom.visible) {
+	                  var labels = labelFn(items[cst]);
+	                  addBar(stage2, dataBarLayer, scale, colorFn(items[cst].ELEM_VALUE) || '#666', labels[0], labels[1], labels[2], geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, rowY, currpan);
+	                  rowAdded = true;
+	              }
+	          }
+	          if (rowAdded) {
+	              rowY += ROW_STEP;
 	          }
 	      }
-	      windowHt += 40;
-          // Construction Year:
-	      for (var cst = 0; cst < constYear.length; cst++) {
-	          geom = segmentBarGeometry(constYear[cst].REFPT, constYear[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Construction Year: " + constYear[cst].ELEM_VALUE;
-	          var barValue2 = "Start Point: " + Math.round(constYear[cst].REFPT * 100) / 100;
-	          var barValue3 = "End Point: " + Math.round( constYear[cst].ENDREFPT* 100) / 100; 
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, yearBarColor(constYear[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
-	          }
-	      }
-	      windowHt += 40;
-          // Median Type:
-	      for (var cst = 0; cst < medianType.length; cst++) {
-	          geom = segmentBarGeometry(medianType[cst].REFPT, medianType[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Median Type: " + medianType[cst].ELEM_VALUE;
-	          var barValue2 = "Start Point: " + Math.round(medianType[cst].REFPT * 100) / 100;
-	          var barValue3 = "End Point: " + Math.round(medianType[cst].ENDREFPT * 100) / 100;
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, medTypeBarColor(medianType[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
-	          }
-	      }
-	      windowHt += 40;
-          // Median Width:
-	      for (var cst = 0; cst < medianWidth.length; cst++) {
-	          geom = segmentBarGeometry(medianWidth[cst].REFPT, medianWidth[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Median Width: " + medianWidth[cst].ELEM_VALUE + " ft";
-	          var barValue2 = "Start Point: " + Math.round(medianWidth[cst].REFPT * 100) / 100;
-	          var barValue3 = "End Point: " + Math.round(medianWidth[cst].ENDREFPT * 100) / 100;
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, medWidthBarColor(medianWidth[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
-	          }
-	      }
-	      windowHt += 40;
-          // Suffiency Ratings:
-	      for (var cst = 0; cst < suffRate.length; cst++) {
-	          geom = segmentBarGeometry(suffRate[cst].REFPT, suffRate[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Suffiency Rating: " + suffRate[cst].ELEM_VALUE;
-	          var barValue2 = "Start Point: " + Math.round(suffRate[cst].REFPT * 100) / 100;
-	          var barValue3 = "End Point: " + Math.round(suffRate[cst].ENDREFPT * 100) / 100;
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, suffRatingBarColor(suffRate[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
-	          }
-	      }
-	      windowHt += 40;
-          // Surface Material:
-	      for (var cst = 0; cst < surfMat.length; cst++) {
-	          geom = segmentBarGeometry(surfMat[cst].REFPT, surfMat[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Surface Material: " + surfMat[cst].ELEM_VALUE;
-	          var barValue2 = "Start Point: " + Math.round(surfMat[cst].REFPT * 100) / 100;
-	          var barValue3 = "End Point: " + Math.round(surfMat[cst].ENDREFPT * 100) / 100;
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, surfMatBarColor(surfMat[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
-	          }
-	      }
-	      windowHt += 40;
-          // Number of Lanes:
-	      for (var cst = 0; cst < numLanes.length; cst++) {
-	          geom = segmentBarGeometry(numLanes[cst].REFPT, numLanes[cst].ENDREFPT, scale, windowWidth, currpan);
-	          var barValue1 = "Number of Lanes: " + numLanes[cst].ELEM_VALUE;
-	          var barValue2 = "Start Point: " + Math.round(numLanes[cst].REFPT * 100) / 100;
-	          var barValue3 = "End Point: " + Math.round(numLanes[cst].ENDREFPT * 100) / 100;;
-	          if (geom.visible) {
-	              addBar(stage2, dataBarLayer, scale, numLanesBarColor(numLanes[cst].ELEM_VALUE) || '#666', barValue1, barValue2, barValue3, geom.barInitX, geom.barEndX, geom.barWidth, messageLayer, windowHt,currpan);
-	          }
-	      }
-	      windowHt += 40;
+
+	      addCategory(costCenter, function (r) {
+	          return ["Cost per Mile: " + r.ELEM_VALUE, "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, costBarColor);
+	      addCategory(constYear, function (r) {
+	          return ["Construction Year: " + r.ELEM_VALUE, "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, yearBarColor);
+	      addCategory(medianType, function (r) {
+	          return ["Median Type: " + r.ELEM_VALUE, "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, medTypeBarColor);
+	      addCategory(medianWidth, function (r) {
+	          return ["Median Width: " + r.ELEM_VALUE + " ft", "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, medWidthBarColor);
+	      addCategory(suffRate, function (r) {
+	          return ["Suffiency Rating: " + r.ELEM_VALUE, "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, suffRatingBarColor);
+	      addCategory(surfMat, function (r) {
+	          return ["Surface Material: " + r.ELEM_VALUE, "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, surfMatBarColor);
+	      addCategory(numLanes, function (r) {
+	          return ["Number of Lanes: " + r.ELEM_VALUE, "Start Point: " + Math.round(r.REFPT * 100) / 100, "End Point: " + Math.round(r.ENDREFPT * 100) / 100];
+	      }, numLanesBarColor);
+
 	      stage2.add(dataBarLayer);
 	      dataBarLayer.draw();
-	      return windowHt;
+	      /* rowY is the next open slot; last drawn bar ends at rowY - ROW_STEP + BAR_HEIGHT */
+	      if (rowY > 75) {
+	          return (rowY - ROW_STEP) + BAR_HEIGHT;
+	      }
+	      return 75 + BAR_HEIGHT;
 	  }
 	  function addBar(stage2, dataBarLayer, scale, barColor, barValue1,barValue2,barValue3, barInitX, barEndX, barWidth, messageLayer,y,currpan) {
 	      //stage2._getContainerPosition = function () {

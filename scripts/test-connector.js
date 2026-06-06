@@ -74,8 +74,13 @@ async function main() {
   }
   console.log('');
 
-  const culv = await adapter.getXingFeatures('CULV', route, args.mileStart, args.mileEnd);
-  console.log(`XingFeatures/CULV: ${culv.length} (asset layer mapping not implemented yet)`);
+  for (const type of ['CULV', 'INT', 'RRXNG', 'BRDG', 'MILEMARKER', 'COLN']) {
+    const items = await adapter.getXingFeatures(type, route, args.mileStart, args.mileEnd);
+    console.log(`XingFeatures/${type}: ${items.length}`);
+    if (items.length) {
+      console.log('  sample:', JSON.stringify(items[0]));
+    }
+  }
   console.log('');
   console.log('Done.');
 }

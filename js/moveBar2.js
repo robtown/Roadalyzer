@@ -1,39 +1,149 @@
-/** Diagram scrubber X (px) → mile along route (always miles; matches LatLong M). */
+var preserveScrubberOnRedraw = false;
+var scrubberMaxX = 0;
+
+/** Diagram scrubber X (px) → absolute LRS mile (matches LatLong M and feature REFPT). */
 function diagramOffsetToMiles(x, perPix, units, curPan) {
+    var mileOrigin = (typeof mileStart !== 'undefined' && mileStart != null) ? parseFloat(mileStart) : 0;
     var along = (x + ((curPan - 1) * 8064)) * perPix;
     if (units === 'mi') {
-        return parseFloat(along.toFixed(2));
+        return parseFloat((mileOrigin + along).toFixed(3));
     }
-    return parseFloat((along / 5280).toFixed(2));
+    return parseFloat((mileOrigin + along / 5280).toFixed(3));
 }
 
 function setGuideMileFromDiagram(x, perPix, units, curPan) {
     currentMile = diagramOffsetToMiles(x, perPix, units, curPan);
-    $('#bar1').text(currentMile);
+    $('#bar1').text(parseFloat(currentMile).toFixed(3));
     return currentMile;
 }
 
-function setScrubberX(layer, x) {
-    layer.setPosition(x, 0);
+/** Inverse of diagramOffsetToMiles — keeps guide mile fixed when scale changes. */
+function milesToScrubberX(mile, perPix, units, curPan, maxX) {
+    var origin = (typeof mileStart !== 'undefined' && mileStart != null) ? parseFloat(mileStart) : 0;
+    var end = (typeof mileEnd !== 'undefined' && mileEnd != null) ? parseFloat(mileEnd) : origin;
+    var m = parseFloat(mile);
+    var limit = maxX != null ? maxX : scrubberMaxX;
+
+    if (isNaN(m) || m <= origin) {
+        return 0;
+    }
+    if (!isNaN(end) && m >= end) {
+        return limit;
+    }
+
+    var offsetMiles = m - origin;
+    var along;
+    if (units === 'mi') {
+        along = offsetMiles / perPix;
+    } else {
+        along = (offsetMiles * 5280) / perPix;
+    }
+    var x = Math.round(along - ((curPan || 1) - 1) * 8064);
+    return Math.max(0, Math.min(limit, x));
 }
 
-function moveBox2(stage2, x, perPix, units, curPan) {
-    var context = stage2;
-    setScrubberX(context, x);
-    setGuideMileFromDiagram(x, perPix, units, curPan);
-    if (routePoints.length > 0) {
-        moveLocator(currentMile);
+function setScrubberX(bar, x) {
+    if (bar && bar.setX) {
+        bar.setX(x);
+        bar.setY(0);
     }
-    context.draw();
 }
-function moveBox1(stage1, x, perPix, units, curPan) {
-    var context = stage1;
-    setScrubberX(context, x);
+
+function updateScrubberLinePositions(x) {
+    var center = typeof SCRUBBER_LINE_CENTER !== 'undefined' ? SCRUBBER_LINE_CENTER : 12;
+    if (db1Line && db1) {
+        var x1 = x != null ? x : db1.getX();
+        db1Line.setPoints([x1 + center, 0, x1 + center, db1.getHeight()]);
+    }
+    if (db2Line && db2) {
+        var x2 = x != null ? x : db2.getX();
+        db2Line.setPoints([x2 + center, 0, x2 + center, db2.getHeight()]);
+    }
+}
+
+/** After scale/panel change: same mile on map, new diagram X, optional scroll. */
+function repositionScrubberToMile(mile) {
+    if (!db1 || !db2) {
+        return;
+    }
+    var m = parseFloat(mile);
+    if (isNaN(m)) {
+        m = parseFloat(mileStart) || 0;
+    }
+    var pan = typeof tempPanel !== 'undefined' ? tempPanel : (typeof currPanel !== 'undefined' ? currPanel : 1);
+    var x = milesToScrubberX(m, perPixel, scaleUnits, pan, scrubberMaxX);
+
+    currentMile = m;
+    $('#bar1').text(parseFloat(currentMile).toFixed(3));
+
+    setScrubberX(db1, x);
+    setScrubberX(db2, x);
+    updateScrubberLinePositions(x);
+
+    if (db1Layer) {
+        db1Layer.draw();
+    }
+    if (db2Layer) {
+        db2Layer.draw();
+    }
+
+    scrollDiagramToScrubber(x);
+
+    if (routePoints.length > 0) {
+        moveLocator(currentMile);
+    }
+}
+
+function scrollDiagramToScrubber(x) {
+    var div = document.getElementById('canvas1Div');
+    if (!div) {
+        return;
+    }
+    var viewW = div.clientWidth || 1024;
+    var maxScroll = Math.max(0, div.scrollWidth - viewW);
+    if (x <= 24) {
+        div.scrollLeft = 0;
+    } else if (x >= scrubberMaxX - 24) {
+        div.scrollLeft = maxScroll;
+    } else {
+        div.scrollLeft = Math.max(0, Math.min(maxScroll, x - Math.round(viewW * 0.35)));
+    }
+}
+
+function moveBox2(otherBar, x, perPix, units, curPan) {
+    setScrubberX(otherBar, x);
+    if (typeof db1 !== 'undefined' && db1) {
+        setScrubberX(db1, x);
+    }
+    updateScrubberLinePositions(x);
     setGuideMileFromDiagram(x, perPix, units, curPan);
     if (routePoints.length > 0) {
         moveLocator(currentMile);
     }
-    context.draw();
+    if (db1Layer) {
+        db1Layer.draw();
+    }
+    if (db2Layer) {
+        db2Layer.draw();
+    }
+}
+
+function moveBox1(otherBar, x, perPix, units, curPan) {
+    setScrubberX(otherBar, x);
+    if (typeof db2 !== 'undefined' && db2) {
+        setScrubberX(db2, x);
+    }
+    updateScrubberLinePositions(x);
+    setGuideMileFromDiagram(x, perPix, units, curPan);
+    if (routePoints.length > 0) {
+        moveLocator(currentMile);
+    }
+    if (db1Layer) {
+        db1Layer.draw();
+    }
+    if (db2Layer) {
+        db2Layer.draw();
+    }
 }
 
 function moveLocator(curMile) {
@@ -75,44 +185,26 @@ function moveLocator(curMile) {
     drawLocationPoint(pt.X, pt.Y);
 }
 
-function moveBox(dbLayer1, dbLayer2, thisBar, x, perPix, units, curPan) {
-    var context,context2;
-    if (thisBar == 1) {
-      context = dbLayer2;
-    } else if (thisBar == 2) {
-        context = dbLayer1;
-    } else {
-        context = dbLayer1;
-        context2 = dbLayer2;
+function moveBox(bar1, bar2, thisBar, x, perPix, units, curPan) {
+    if (thisBar !== 'both') {
+        if (thisBar === 1) {
+            moveBox2(bar2, x, perPix, units, curPan);
+        } else {
+            moveBox1(bar1, x, perPix, units, curPan);
+        }
+        return;
     }
-    if (thisBar != "both") {
-        setScrubberX(context, x);
-        context.draw();
-    } else {
-        setScrubberX(context, x);
-        setScrubberX(context2, x);
-        context.draw();
-        context2.draw();
-    }
-    
+    setScrubberX(bar1, x);
+    setScrubberX(bar2, x);
+    updateScrubberLinePositions(x);
     setGuideMileFromDiagram(x, perPix, units, curPan);
     if (routePoints.length > 0) {
         moveLocator(currentMile);
     }
+    if (db1Layer) {
+        db1Layer.draw();
+    }
+    if (db2Layer) {
+        db2Layer.draw();
+    }
 }
-//$(function () {
-//    var oldHUDpos = HUDtest.attrs.x;
-//    var position1 = $("#container").offset();
-//    $("#testText").text("Blue Box location: " + HUDtest.attrs.x);
-//    $("#testText2").text("Container DIV: " + position1.left);
-
-//    $('#wrapper').scroll(function () {
-//        var position = $("#container").offset();
-//        var HUDpos = Math.abs(position1.left - position.left) + oldHUDpos;
-//        HUDtest.setX(HUDpos);
-//        stage.draw();
-//        $("#testText").text("Blue Box location: " + HUDtest.attrs.x);
-//        $("#testText2").text("Container DIV: " + position.left);
-//        writeMessage(messageLayer, "Blue Box location: " + HUDtest.attrs.x, HUDpos + 50)
-//    });
-//})

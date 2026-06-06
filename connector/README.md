@@ -2,7 +2,7 @@
 
 Maps [Iowa DOT RAMS LRS ArcGIS REST](https://gis.iowadot.gov/rams/rest/services/lrs/FeatureServer) responses into the legacy **IowaMavricService** JSON shapes documented in `API_CONTRACT.md`.
 
-**This package is not wired into `index.html`, `server.js`, or `js/api-config.js`.** Use it to prove live data before swapping the dev stub.
+**Wired into `server.js` by default** (`npm start`). The UI still uses the same legacy URL paths; the server calls this connector. Use `npm run start:mock` for mocks-only.
 
 ## Quick test
 
@@ -19,10 +19,10 @@ Requires Node 18+ (`fetch`).
 | Legacy API | RAMS source | Status |
 |------------|-------------|--------|
 | `GET /Routes` | LRS layer 76 `Routes State Signed` | Distinct `ROUTE_NAME` → legacy (`STATE OF IOWA, I 29 N` → `I 29 N`) |
-| `GET /MinMaxValues/{route}` | Same layer, min/max `FROM_MEASURE` / `TO_MEASURE` | Per direction |
+| `GET /MinMaxValues/{route}` | Same layer, min/max `FROM_MEASURE` / `TO_MEASURE` on **primary** `ROUTE_ID` (excludes concurrency rows) | Per direction |
 | `GET /LatLong/{route}/{min}/{max}` | Layer 25 `LRS_Calibration_Point` | `X`,`Y`,`M` from geometry + `MEASURE` |
 | `GET /ElementInfo/{id}/{route}` | LRS event layers (see `config.js`) | Segments with `REFPT` / `ENDREFPT` / `ELEM_VALUE` |
-| `GET /XingFeatures/...` | — | Returns `[]` until asset layers are mapped |
+| `GET /XingFeatures/...` | Maintenance + LRS (see below) | CULV, INT, RRXNG, BRDG, MILEMARKER, COLN |
 
 ## Route name mapping
 
@@ -41,13 +41,25 @@ Legacy list uses short names (`I 29 N`). RAMS uses prefixed names (`STATE OF IOW
 
 IDs 3, 6, 7, 8 are not mapped yet.
 
+## XingFeatures (assets) layer map
+
+| Legacy type | Live source | Position field |
+|-------------|-------------|------------------|
+| `CULV` | `Maintenance/Culverts_Data` layer 0 | `FROM_MEASURE` / `MILE_POST` |
+| `INT` | `Maintenance/Interstate_Crossover` | `FROM_MEASURE` |
+| `RRXNG` | LRS layer 124 Railroad Crossings | `MEASURE` |
+| `BRDG` | LRS layer 110 Structure Control | `MEASURE` |
+| `MILEMARKER` | LRS layer 98 Reference Posts | `MEASURE` |
+| `COLN` | LRS layer 43 County Number (segment starts) | `FROM_MEASURE` |
+| `STRM` | — | not mapped yet |
+
 ## Integration later
 
 When ready to use live data in the app:
 
 1. Add adapter calls behind `server.js` handlers (or a `USE_LIVE_API` flag).
 2. Compare output to mocks for one route (`I 29 N`) before removing stubs.
-3. Map culvert / interchange asset services for `XingFeatures`.
+3. ~~Map culvert / interchange asset services~~ — done in `xing-features.js` (STRM not mapped).
 
 ## Files
 

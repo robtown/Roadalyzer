@@ -114,7 +114,7 @@ function elementInfoPayload(elementId, route, apiData) {
 //Get items for top panel.
 
 function getItems(routeName, mileStart, mileEnd, countyLine, interChange, rrXing, bridge, stream, sign, culv) {
-    getRoadStats(routeName);
+    getRoadStats(routeName, mileStart, mileEnd);
     if (culv != null) {
         culverts = getCulverts(routeName, mileStart, mileEnd,culv);
     }
@@ -172,7 +172,7 @@ function getCountyLines(routeName, mileStart, mileEnd, countyLines) {
             for (ea in val) {
                 cl[ea] = val[ea];
             }
-            cntyLines.push(culvert);
+            cntyLines.push(cl);
         });
 
     });
@@ -276,10 +276,15 @@ function getSigns(routeName, mileStart, mileEnd, sgn) {
 // End get items for top Panel
 
 // Get items for bottom panel.
-function getRoadStats(routename) {
+function getRoadStats(routename, mileStart, mileEnd) {
     var route = routename || routeName;
+    var mileQuery = '';
+    if (mileStart != null && mileEnd != null && !isNaN(mileStart) && !isNaN(mileEnd)) {
+        mileQuery = '?mileStart=' + encodeURIComponent(mileStart) +
+            '&mileEnd=' + encodeURIComponent(mileEnd);
+    }
     for (var s = 1; s < 11; s++) {
-        var getUrl = StatsUrl + s + "/" + encodeURIComponent(route);
+        var getUrl = StatsUrl + s + "/" + encodeURIComponent(route) + mileQuery;
         var thisArray = [];
         
         $.ajaxSetup({ "async": false });

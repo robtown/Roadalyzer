@@ -1,7 +1,9 @@
 /**
- * Local dev server: static Roadalyzer UI + legacy IowaMavricService API stubs.
+ * Local dev server: static Roadalyzer UI + IowaMavricService API.
  *
- *   npm start
+ *   npm start              → live Iowa RAMS (connector/)
+ *   npm run start:mock     → local mocks/stubs only
+ *
  *   open http://localhost:3000
  */
 const http = require('http');
@@ -12,6 +14,14 @@ const { URL } = require('url');
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
 const MOCKS = path.join(ROOT, 'mocks');
+const USE_MOCKS = process.env.ROADALYZER_USE_MOCKS === '1';
+const USE_LIVE = !USE_MOCKS;
+
+let liveAdapter = null;
+if (USE_LIVE) {
+  const { IowaMavricAdapter } = require('./connector');
+  liveAdapter = new IowaMavricAdapter();
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -55,7 +65,6 @@ function normalizeRoute(routeSegment) {
   return decodeURIComponent(routeSegment).replace(/\s+/g, ' ').trim();
 }
 
-/** Dev-only mile extent when we have no RAMS-backed MinMax file. */
 function stubMinMax(routeName) {
   if (routeName === 'I 29 N') {
     return [{ MIN: 0, MAX: 151.8 }];
@@ -63,7 +72,6 @@ function stubMinMax(routeName) {
   return [{ MIN: 0, MAX: 100 }];
 }
 
-/** Dev-only LatLong along I-29 N corridor (not survey-accurate). */
 function stubLatLong(routeName, minMile, maxMile) {
   if (routeName !== 'I 29 N') {
     return [];
@@ -96,7 +104,6 @@ function loadElementInfoMocks() {
   return elementInfoMocks;
 }
 
-/** Dev-only linear attributes for canvas2 (not survey data). */
 function stubElementInfo(elementId, routeName, maxMile) {
   const id = String(elementId);
   if (routeName === 'I 29 N') {
@@ -108,7 +115,6 @@ function stubElementInfo(elementId, routeName, maxMile) {
   }
 
   const max = Number(maxMile) || 100;
-  const third = max / 3;
   const samples = {
     1: [552000, 554000, 556000],
     2: [1980, 1995, 2010],
@@ -131,7 +137,99 @@ function stubElementInfo(elementId, routeName, maxMile) {
   return [{ DATA: data }];
 }
 
-function handleApi(pathname) {
+function mockXingFeaturesFromFile(type, routeName, mileStart, mileEnd) {
+  if (type === 'CULV' && routeName === 'I 29 N') {
+    const file = path.join(
+      MOCKS,
+      `XingFeatures_CULV_I-29-N_${mileStart}_${mileEnd}.json`
+    );
+    if (fs.existsSync(file)) {
+      return readJsonFile(file);
+    }
+    const fallback = path.join(MOCKS, 'XingFeatures_CULV_I-29-N_0_151.8.json');
+    if (fs.existsSync(fallback)) {
+      const all = readJsonFile(fallback);
+      const start = Number(mileStart);
+      const end = Number(mileEnd);
+      return all.filter((row) => {
+        const m = Number(row.REFPT != null ? row.REFPT : row.MEASURE);
+        return m >= start && m <= end;
+      });
+    }
+  }
+  return [];
+}
+
+async function handleApiLive(pathname, searchParams) {
+  if (pathname === '/api/status') {
+    return {
+      mode: 'live',
+      source: liveAdapter.config.rams.lrsFeatureServerUrl,
+    };
+  }
+
+  if (pathname === '/IowaMavricService_2.1/Service/Routes') {
+    return liveAdapter.getRoutes();
+  }
+
+  let match = pathname.match(
+    /^\/IowaMavricService_2\.1\/Service\/XingFeatures\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/
+  );
+  if (match) {
+    const type = decodeURIComponent(match[1]);
+    const routeName = normalizeRoute(match[2]);
+    const mileStart = match[3];
+    const mileEnd = match[4];
+    const data = await liveAdapter.getXingFeatures(
+      type,
+      routeName,
+      mileStart,
+      mileEnd
+    );
+    return data;
+  }
+
+  match = pathname.match(
+    /^\/IowaMavricService\/IowaMavricService\.svc\/MinMaxValues\/(.+)$/
+  );
+  if (match) {
+    return liveAdapter.getMinMaxValues(normalizeRoute(match[1]));
+  }
+
+  match = pathname.match(
+    /^\/IowaMavricService\/IowaMavricService\.svc\/LatLong\/([^/]+)\/([^/]+)\/([^/]+)$/
+  );
+  if (match) {
+    return liveAdapter.getLatLong(
+      normalizeRoute(match[1]),
+      match[2],
+      match[3]
+    );
+  }
+
+  match = pathname.match(
+    /^\/IowaMavricService_2\.1\/Service\/ElementInfo\/(\d+)\/(.+)$/
+  );
+  if (match) {
+    const routeName = normalizeRoute(match[2]);
+    const mileStart = searchParams.get('mileStart');
+    const mileEnd = searchParams.get('mileEnd');
+    return liveAdapter.getElementInfo(
+      match[1],
+      routeName,
+      mileStart,
+      mileEnd
+    );
+  }
+
+  return undefined;
+}
+
+function handleApiMock(pathname, searchParams) {
+  if (pathname === '/api/status') {
+    return { mode: 'mock' };
+  }
+
   if (pathname === '/IowaMavricService_2.1/Service/Routes') {
     return readJsonFile(path.join(MOCKS, 'Routes.json'));
   }
@@ -142,10 +240,12 @@ function handleApi(pathname) {
   if (match) {
     const type = decodeURIComponent(match[1]);
     const routeName = normalizeRoute(match[2]);
-    if (type === 'CULV' && routeName === 'I 29 N') {
-      return readJsonFile(path.join(MOCKS, 'XingFeatures_CULV_I-29-N_0_151.8.json'));
-    }
-    return [];
+    return mockXingFeaturesFromFile(
+      type,
+      routeName,
+      match[3],
+      match[4]
+    );
   }
 
   match = pathname.match(
@@ -173,10 +273,36 @@ function handleApi(pathname) {
     const routeName = normalizeRoute(match[2]);
     const minMax = stubMinMax(routeName);
     const maxMile = minMax[0] && minMax[0].MAX != null ? minMax[0].MAX : 100;
-    return stubElementInfo(match[1], routeName, maxMile);
+    let payload = stubElementInfo(match[1], routeName, maxMile);
+    const mileStart = searchParams.get('mileStart');
+    const mileEnd = searchParams.get('mileEnd');
+    if (
+      mileStart != null &&
+      mileEnd != null &&
+      payload[0] &&
+      Array.isArray(payload[0].DATA)
+    ) {
+      const start = Number(mileStart);
+      const end = Number(mileEnd);
+      payload = [
+        {
+          DATA: payload[0].DATA.filter(
+            (row) => row.ENDREFPT > start && row.REFPT < end
+          ),
+        },
+      ];
+    }
+    return payload;
   }
 
-  return null;
+  return undefined;
+}
+
+async function handleApi(pathname, searchParams) {
+  if (USE_LIVE) {
+    return handleApiLive(pathname, searchParams);
+  }
+  return handleApiMock(pathname, searchParams);
 }
 
 function safeFilePath(urlPath) {
@@ -229,11 +355,22 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const pathname = new URL(req.url, `http://127.0.0.1:${PORT}`).pathname;
-  const apiPayload = handleApi(pathname);
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  const pathname = url.pathname;
 
-  if (apiPayload !== null) {
-    sendJson(res, 200, apiPayload);
+  if (pathname.startsWith('/IowaMavricService') || pathname === '/api/status') {
+    handleApi(pathname, url.searchParams)
+      .then((apiPayload) => {
+        if (apiPayload === undefined) {
+          sendText(res, 404, 'API Not Found', 'text/plain; charset=utf-8');
+          return;
+        }
+        sendJson(res, 200, apiPayload);
+      })
+      .catch((err) => {
+        console.error('API error', pathname, err.message);
+        sendJson(res, 502, { error: err.message });
+      });
     return;
   }
 
@@ -242,6 +379,11 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Roadalyzer dev server: http://localhost:${PORT}`);
-  console.log('  Confirmed mocks: Routes, XingFeatures/CULV/I 29 N');
-  console.log('  Dev stubs: MinMaxValues, LatLong, ElementInfo (I 29 N → mocks/ElementInfo_I-29-N.json)');
+  if (USE_LIVE) {
+    console.log('  API mode: LIVE (Iowa RAMS via connector/)');
+    console.log('  XingFeatures: live (CULV, INT, RRXNG, BRDG, MILEMARKER, COLN)');
+    console.log('  Use ROADALYZER_USE_MOCKS=1 for mocks-only');
+  } else {
+    console.log('  API mode: MOCK (mocks/ + dev stubs)');
+  }
 });

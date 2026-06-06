@@ -1,5 +1,7 @@
 /**
  * API base URLs. Uses same-origin paths on localhost (see server.js).
+ * npm start → live Iowa RAMS via connector/ (default)
+ * npm run start:mock → mocks/ only
  * Set ROADALYZER_FORCE_LEGACY_API = true in the console to hit the dead EC2 host.
  */
 (function (global) {

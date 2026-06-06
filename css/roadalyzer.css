@@ -19,6 +19,18 @@ html body {
 	margin-bottom: 0px;
 	background-color: #69F;
 }
+.api-mode-banner {
+	position: fixed;
+	top: 0;
+	right: 0;
+	z-index: 10000;
+	padding: 4px 10px;
+	font: 11px/1.3 Arial, Helvetica, sans-serif;
+	color: #fff;
+	background: rgba(0, 80, 40, 0.85);
+	border-bottom-left-radius: 4px;
+	pointer-events: none;
+}
 #startModal {
 	width: 360px;
 	height: 360px;
@@ -67,7 +79,8 @@ html body {
 }
 #canvas2Div {
     position:relative;
-	height: 300px;
+	height: auto;
+	min-height: 120px;
 	width: 100%;
 	overflow: auto;
 	border: blue 1px solid;
@@ -100,7 +113,8 @@ html body {
     /*background-position-y:top;*/
 	padding: 0px;
 	margin: 0px;
-	height:300px;
+	height: auto;
+	min-height: 120px;
     width:100%;
     display: none;
 }
